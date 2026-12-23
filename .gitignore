@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+*.tgz
+*.pyz
+.env*
+.DS_Store
