@@ -1,3 +1,4 @@
+import base64
 import gzip
 import hashlib
 import io
@@ -53,6 +54,16 @@ class TestParity(unittest.TestCase):
         self.assertFalse(process.stderr)
         self.assertEqual(set(self.left.parent.iterdir()), {self.left, self.right})
         return json.loads(process.stdout)
+
+    def test_npm_integrity_pins_compressed_bytes(self):
+        pin = "sha512-" + base64.b64encode(hashlib.sha512(pack()).digest()).decode()
+        result = self.run_cli(pack(), 0, "--right-integrity", pin)
+        self.assertEqual(result["right"]["integrity"], pin)
+        changed = self.run_cli(pack(stamp=2), 1, "--right-integrity", pin)
+        self.assertEqual(changed["digest_mismatches"], ["right"])
+        self.assertEqual(changed["result"], "gzip_only")
+        self.run_cli(pack(), 2, "--left-integrity", "sha512-broken")
+        self.run_cli(pack(), 2, "--left-integrity", "sha512-" + "!" * 86 + "==")
 
     def test_identical_and_pinned_archive(self):
         digest = hashlib.sha256(self.left.read_bytes()).hexdigest()
