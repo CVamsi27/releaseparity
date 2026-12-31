@@ -32,6 +32,8 @@ The observed result is `gzip_only` with 16 files on each side. Change the policy
 | `tar_metadata` | Same paths, file bytes and modes with a different tar stream | `files` |
 | `files_differ` | File added, removed, modified or given different permissions | None |
 
+With a trusted package-lock entry, run `python3 releaseparity.py release.tgz registry.tgz --right-integrity "$LOCKFILE_INTEGRITY"`. Pass the literal `sha512-…` value for the matching package version. Each side reports its computed `integrity`. Either side can be pinned with `--left-integrity` or `--right-integrity`. A mismatch exits 1 even for a gzip-only change. A malformed pin exits 2. All supplied SHA-256 and SHA-512 pins must match.
+
 The default is `--require files`. For a mirror of a release asset use `archive`. For a registry that recompresses the same tar stream use `tar`. Each optional digest pin refers to **that side's compressed archive**. A pin mismatch always fails even when both sides are identical.
 
 - Exit 0 means the selected comparison and any supplied pins passed.

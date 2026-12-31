@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare two local npm .tgz files without writing or executing archive members."""
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -92,12 +93,14 @@ def inspect(filename):
         raise ValueError("Missing package/package.json")
     summary = {
         "name": path.name, "package": package, "files": len(files),
+        "integrity": "sha512-" + base64.b64encode(hashlib.sha512(compressed).digest()).decode("ascii"),
         "sha256": sha(compressed), "tar_sha256": sha(stream),
     }
     return summary, files
 
 
-def compare(left, right, require="files", left_sha256=None, right_sha256=None):
+def compare(left, right, require="files", left_sha256=None, right_sha256=None,
+            left_integrity=None, right_integrity=None):
     a, before = inspect(left)
     b, after = inspect(right)
     if a["sha256"] == b["sha256"]:
@@ -109,9 +112,12 @@ def compare(left, right, require="files", left_sha256=None, right_sha256=None):
     else:
         result = "files_differ"
 
-    pins = [("left", left_sha256, a), ("right", right_sha256, b)]
-    mismatches = [side for side, expected, actual in pins
-                  if expected and expected.lower() != actual["sha256"]]
+    pins = [("left", left_sha256, left_integrity, a), ("right", right_sha256, right_integrity, b)]
+    mismatches = [
+        side for side, expected, integrity, actual in pins
+        if (expected and expected.lower() != actual["sha256"])
+        or (integrity is not None and integrity != actual["integrity"])
+    ]
     common = before.keys() & after.keys()
     return {
         "result": result, "require": require,
@@ -122,6 +128,13 @@ def compare(left, right, require="files", left_sha256=None, right_sha256=None):
         "content_changed": sorted(k for k in common if before[k][0] != after[k][0]),
         "mode_changed": sorted(k for k in common if before[k][1] != after[k][1]),
     }
+
+
+def npm_integrity(value):
+    # One canonical base64 encoding of 64 bytes, with two padding characters.
+    if not re.fullmatch(r"sha512-[A-Za-z0-9+/]{85}[AQgw]==", value):
+        raise argparse.ArgumentTypeError("expected one sha512- npm integrity value")
+    return value
 
 
 def digest(value):
@@ -143,6 +156,9 @@ def main():
                         help="compare files and permissions (default), tar bytes or entire gzip files")
     parser.add_argument("--left-sha256", type=digest, help="pin the left compressed archive")
     parser.add_argument("--right-sha256", type=digest, help="pin the right compressed archive")
+    for side in ("left", "right"):
+        parser.add_argument(f"--{side}-integrity", type=npm_integrity,
+                            help=f"check the {side} archive against one npm sha512- integrity string")
     parser.add_argument("--version", action="version", version="ReleaseParity " + VERSION)
     try:
         report = compare(**vars(parser.parse_args()))
